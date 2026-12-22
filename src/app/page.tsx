@@ -51,23 +51,16 @@ export default function SignUpPage() {
     <main className="flex min-h-screen items-center justify-center p-6">
       <div className="grid w-full max-w-3xl overflow-hidden rounded-[2rem] shadow-[0_30px_60px_rgba(0,0,0,0.45)] md:grid-cols-2">
         {/* Left: animated characters */}
-        <div className="relative h-72 md:h-auto md:min-h-[480px]">
-          <CatAndMouse mood={mood} emailLength={email.length} typing={typing} />
+        <div className="flex justify-center bg-gradient-to-b from-[#8ecae6] to-[#d7f0fa] md:min-h-[480px]">
+          {/* Phone: smaller box with the full drawing visible. Desktop: fills the panel. */}
+          <div className="aspect-[4/5] h-52 md:aspect-auto md:h-auto md:w-full">
+            <CatAndMouse mood={mood} emailLength={email.length} typing={typing} />
+          </div>
         </div>
 
         {/* Right: form */}
         <div className="relative flex flex-col bg-[#2b3f7a] px-10 py-8 text-white">
-          <button
-            type="button"
-            aria-label="Menu"
-            className="absolute right-8 top-8 flex flex-col gap-1.5"
-          >
-            <span className="block h-0.5 w-6 bg-white" />
-            <span className="block h-0.5 w-6 bg-white" />
-            <span className="block h-0.5 w-6 bg-white" />
-          </button>
-
-          <div className="mt-12 flex justify-center">
+          <div className="mt-4 flex justify-center md:mt-12">
             <span className="rounded-full border-2 border-white px-4 py-0.5 text-lg font-bold tracking-wide">
               MailPaw
             </span>
