@@ -1,60 +1,138 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import CatAndMouse, { type Mood } from "@/components/CatAndMouse";
+import { useRef, useState } from "react";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 
+const CODE_LENGTH = 6;
+const emptyCode = () => Array<string>(CODE_LENGTH).fill("");
+
 export default function SignUpPage() {
+  const router = useRouter();
+  const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [focus, setFocus] = useState<"email" | "password" | null>(null);
-  const [typing, setTyping] = useState(false);
+  const [code, setCode] = useState<string[]>(emptyCode());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
-  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const inputs = useRef<(HTMLInputElement | null)[]>([]);
 
-  useEffect(() => () => {
-    if (typingTimer.current) clearTimeout(typingTimer.current);
-  }, []);
-
-  function markTyping() {
-    setTyping(true);
-    if (typingTimer.current) clearTimeout(typingTimer.current);
-    typingTimer.current = setTimeout(() => setTyping(false), 400);
+  // Asks the server to save the email (verified = false) and send a code.
+  async function sendCode() {
+    const { error } = await authClient.emailOtp.sendVerificationOtp({
+      email,
+      type: "sign-in",
+    });
+    return error;
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleEmailSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setLoading(true);
-
-    // Better Auth hashes the password on the server and creates the user
-    // with emailVerified = false.
-    const { error } = await authClient.signUp.email({
-      email,
-      password,
-      name: email.split("@")[0], // Better Auth requires a name
-    });
-
+    const error = await sendCode();
     setLoading(false);
     if (error) {
-      setError(error.message ?? "Something went wrong");
+      setError(error.message ?? "Could not send the code");
       return;
     }
-    setDone(true);
+    setCode(emptyCode());
+    setNotice(null);
+    setStep("code");
   }
 
-  const mood: Mood = done ? "success" : focus ?? "idle";
+  // Checks the code. If correct, the server sets emailVerified = true and signs the user in.
+  async function handleCodeSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setLoading(true);
+    const { error } = await authClient.signIn.emailOtp({
+      email,
+      otp: code.join(""),
+    });
+    setLoading(false);
+    if (error) {
+      setError(error.message ?? "Invalid code");
+      setCode(emptyCode());
+      inputs.current[0]?.focus();
+      return;
+    }
+    router.push("/welcome");
+  }
+
+  async function handleResend() {
+    setError(null);
+    setNotice(null);
+    const error = await sendCode();
+    if (error) {
+      setError(error.message ?? "Could not resend the code");
+      return;
+    }
+    setCode(emptyCode());
+    setNotice("A new code is on its way.");
+    inputs.current[0]?.focus();
+  }
+
+  // Put digits into the boxes starting at `start`, then focus the next empty box.
+  function fillFrom(start: number, digits: string) {
+    const next = [...code];
+    let i = start;
+    for (const d of digits) {
+      if (i >= CODE_LENGTH) break;
+      next[i++] = d;
+    }
+    setCode(next);
+    inputs.current[Math.min(i, CODE_LENGTH - 1)]?.focus();
+  }
+
+  function handleChange(index: number, value: string) {
+    const digits = value.replace(/\D/g, "");
+    if (!digits) {
+      const next = [...code];
+      next[index] = "";
+      setCode(next);
+      return;
+    }
+    fillFrom(index, digits);
+  }
+
+  function handleKeyDown(index: number, e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Backspace" && !code[index] && index > 0) {
+      inputs.current[index - 1]?.focus();
+    } else if (e.key === "ArrowLeft" && index > 0) {
+      inputs.current[index - 1]?.focus();
+    } else if (e.key === "ArrowRight" && index < CODE_LENGTH - 1) {
+      inputs.current[index + 1]?.focus();
+    }
+  }
+
+  // Pasting "123456" into any box fills all six.
+  function handlePaste(index: number, e: React.ClipboardEvent<HTMLInputElement>) {
+    const digits = e.clipboardData.getData("text").replace(/\D/g, "");
+    if (!digits) return;
+    e.preventDefault();
+    fillFrom(index, digits);
+  }
+
+  const codeComplete = code.every((d) => d !== "");
 
   return (
     <main className="flex min-h-screen items-center justify-center p-6">
       <div className="grid w-full max-w-3xl overflow-hidden rounded-[2rem] shadow-[0_30px_60px_rgba(0,0,0,0.45)] md:grid-cols-2">
-        {/* Left: animated characters */}
-        <div className="flex justify-center bg-gradient-to-b from-[#8ecae6] to-[#d7f0fa] md:min-h-[480px]">
-          {/* Phone: smaller box with the full drawing visible. Desktop: fills the panel. */}
-          <div className="aspect-[4/5] h-52 md:aspect-auto md:h-auto md:w-full">
-            <CatAndMouse mood={mood} emailLength={email.length} typing={typing} />
+        {/* Left: Tom & Jerry picture (static). The red matches the photo background. */}
+        <div className="flex justify-center bg-[#ff0000] md:min-h-[480px]">
+          {/* Phone: smaller box showing the whole picture. Desktop: fills the panel. */}
+          <div className="relative aspect-[9/16] h-64 md:aspect-auto md:h-auto md:w-full">
+            <Image
+              src="/tom-and-jerry.jpg"
+              alt="Tom and Jerry"
+              fill
+              preload
+              sizes="(min-width: 768px) 384px, 144px"
+              className="object-cover"
+            />
           </div>
         </div>
 
@@ -66,53 +144,21 @@ export default function SignUpPage() {
             </span>
           </div>
 
-          {done ? (
-            <div className="mt-10 text-center">
-              <h1 className="text-3xl font-light">Welcome aboard!</h1>
-              <p className="mt-4 text-sm text-white/80">
-                Account created for <span className="font-semibold">{email}</span>.
-                <br />
-                Your email is not verified yet.
-              </p>
-            </div>
-          ) : (
+          {step === "email" ? (
             <>
               <h1 className="mt-8 text-center text-3xl font-light">Create account</h1>
 
-              <form onSubmit={handleSubmit} className="mt-8 flex flex-col gap-6">
+              <form onSubmit={handleEmailSubmit} className="mt-8 flex flex-col gap-6">
                 <label className="flex items-center gap-2 border-b border-white/40 pb-1 text-xs text-white/70 focus-within:border-[#ffc93c]">
                   Email:
                   <input
                     type="email"
                     required
+                    autoFocus
                     autoComplete="email"
                     value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value);
-                      markTyping();
-                    }}
-                    onFocus={() => setFocus("email")}
-                    onBlur={() => setFocus(null)}
+                    onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
-                    className="flex-1 bg-transparent text-sm text-white placeholder:text-white/40 outline-none"
-                  />
-                </label>
-
-                <label className="flex items-center gap-2 border-b border-white/40 pb-1 text-xs text-white/70 focus-within:border-[#ffc93c]">
-                  Password:
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    autoComplete="new-password"
-                    value={password}
-                    onChange={(e) => {
-                      setPassword(e.target.value);
-                      markTyping();
-                    }}
-                    onFocus={() => setFocus("password")}
-                    onBlur={() => setFocus(null)}
-                    placeholder="at least 8 characters"
                     className="flex-1 bg-transparent text-sm text-white placeholder:text-white/40 outline-none"
                   />
                 </label>
@@ -128,9 +174,78 @@ export default function SignUpPage() {
                   disabled={loading}
                   className="mx-auto w-52 rounded-full bg-[#ffc93c] py-2 text-sm font-medium text-[#1d2b53] shadow-md transition hover:-translate-y-0.5 hover:bg-[#ffd666] disabled:opacity-60"
                 >
-                  {loading ? "Creating..." : "Sign Up"}
+                  {loading ? "Sending code..." : "Continue"}
                 </button>
               </form>
+            </>
+          ) : (
+            <>
+              <h1 className="mt-8 text-center text-3xl font-light">Check your email</h1>
+              <p className="mt-3 text-center text-sm text-white/70">
+                Enter the code we sent to
+                <br />
+                <span className="font-semibold text-white">{email}</span>
+              </p>
+
+              <form onSubmit={handleCodeSubmit} className="mt-6 flex flex-col gap-6">
+                <div className="flex justify-center gap-2">
+                  {code.map((digit, i) => (
+                    <input
+                      key={i}
+                      ref={(el) => {
+                        inputs.current[i] = el;
+                      }}
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete={i === 0 ? "one-time-code" : "off"}
+                      autoFocus={i === 0}
+                      maxLength={CODE_LENGTH}
+                      aria-label={`Digit ${i + 1}`}
+                      value={digit}
+                      onChange={(e) => handleChange(i, e.target.value)}
+                      onKeyDown={(e) => handleKeyDown(i, e)}
+                      onPaste={(e) => handlePaste(i, e)}
+                      onFocus={(e) => e.target.select()}
+                      className="h-12 w-10 rounded-lg border border-white/40 bg-white/10 text-center text-xl font-semibold text-white outline-none focus:border-[#ffc93c] focus:bg-white/20"
+                    />
+                  ))}
+                </div>
+
+                {error && (
+                  <p role="alert" className="-mt-2 text-center text-sm text-[#ffc93c]">
+                    {error}
+                  </p>
+                )}
+                {notice && <p className="-mt-2 text-center text-sm text-white/80">{notice}</p>}
+
+                <button
+                  type="submit"
+                  disabled={!codeComplete || loading}
+                  className="mx-auto w-52 rounded-full bg-[#ffc93c] py-2 text-sm font-medium text-[#1d2b53] shadow-md transition hover:-translate-y-0.5 hover:bg-[#ffd666] disabled:opacity-60 disabled:hover:translate-y-0"
+                >
+                  {loading ? "Checking..." : "Verify"}
+                </button>
+              </form>
+
+              <div className="mt-6 flex flex-col items-center gap-2 text-xs text-white/70">
+                <p>
+                  Didn&apos;t get it?{" "}
+                  <button type="button" onClick={handleResend} className="text-white underline hover:text-[#ffc93c]">
+                    Resend code
+                  </button>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setNotice(null);
+                    setStep("email");
+                  }}
+                  className="underline hover:text-[#ffc93c]"
+                >
+                  Use a different email
+                </button>
+              </div>
             </>
           )}
         </div>
