@@ -1,37 +1,60 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MailPaw – Email Verification Practice
 
-## Getting Started
+A practice project that copies how sites like GitHub and Vercel verify email addresses. There are no passwords. You enter your email, get a 6-digit code in your inbox, and paste it into the page. If the code is right, your email is marked as verified, you're signed in, and you land on a welcome page.
 
-First, run the development server:
+## Screenshots
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+### 1. Sign up with your email
+![Sign-up page](docs/screenshots/1-sign-up.png)
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 2. Enter the code from your inbox
+![Enter code page](docs/screenshots/2-enter-code.png)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### 3. Welcome page after verification
+![Welcome page](docs/screenshots/3-welcome.png)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## How it works
 
-## Learn More
+1. The user enters an email. The server saves the user with `emailVerified = false`, creates a 6-digit code, and emails it.
+2. The code is stored as a hash, expires after 5 minutes, and allows 3 wrong tries.
+3. The user pastes the code into the six boxes. If it's correct, the server sets `emailVerified = true`, signs the user in, and opens `/welcome`.
 
-To learn more about Next.js, take a look at the following resources:
+## Tech stack
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- [Next.js](https://nextjs.org) 16 (App Router) and TypeScript
+- [Better Auth](https://better-auth.com) with the Email OTP plugin
+- SQLite (`better-sqlite3`)
+- Nodemailer with Gmail SMTP
+- Tailwind CSS
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Run it locally
 
-## Deploy on Vercel
+1. Install the packages:
+   ```bash
+   npm install
+   ```
+2. Copy `.env.example` to `.env` and fill in the values:
+   - `BETTER_AUTH_SECRET`: create one with `openssl rand -base64 32`
+   - `GMAIL_USER` and `GMAIL_APP_PASSWORD`: your Gmail address and a Google [app password](https://myaccount.google.com/apppasswords). If you leave them empty, the code is printed in the terminal instead of emailed.
+3. Create the database tables:
+   ```bash
+   npx @better-auth/cli migrate --config src/lib/auth.ts
+   ```
+4. Start the app and open http://localhost:3000:
+   ```bash
+   npm run dev
+   ```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Main files
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-# email-verification-practice
+| File | What it does |
+| --- | --- |
+| `src/app/page.tsx` | Email step and code step |
+| `src/app/welcome/page.tsx` | Welcome page, only for signed-in users |
+| `src/lib/auth.ts` | Better Auth setup: code length, expiry, saving new users |
+| `src/lib/email.ts` | Sends the code email |
+| `src/lib/auth-client.ts` | Browser client used by the pages |
+
+## Note
+
+Tom and Jerry are copyrighted characters. The images are only used here for practice.
