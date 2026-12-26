@@ -1,7 +1,17 @@
 import { betterAuth } from "better-auth";
 import { emailOTP } from "better-auth/plugins";
 import Database from "better-sqlite3";
+import { after } from "next/server";
+import { Pool } from "pg";
 import { sendCodeEmail } from "./email";
+
+// Database:
+//  - DATABASE_URL set (Vercel + Neon Postgres) -> use Postgres
+//  - not set (your computer)                  -> use the local sqlite.db file
+// Vercel can't use a SQLite file: it isn't deployed and the servers don't keep files.
+const database = process.env.DATABASE_URL
+  ? new Pool({ connectionString: process.env.DATABASE_URL })
+  : new Database("./sqlite.db");
 
 // Email-code-only sign up / sign in (no passwords).
 //
@@ -14,7 +24,7 @@ import { sendCodeEmail } from "./email";
 //  2. User enters the code -> Better Auth checks it (max 3 wrong tries),
 //     sets emailVerified = true and signs the user in.
 export const auth = betterAuth({
-  database: new Database("./sqlite.db"),
+  database,
   plugins: [
     emailOTP({
       otpLength: 6,
@@ -32,8 +42,9 @@ export const auth = betterAuth({
             }, { method: "email-otp" });
           }
         }
-        // Not awaited on purpose (recommended by Better Auth to avoid timing attacks).
-        void sendCodeEmail(email, otp);
+        // Sent after the response (recommended by Better Auth to avoid timing attacks).
+        // after() keeps the Vercel function alive until the email is sent.
+        after(() => sendCodeEmail(email, otp));
       },
     }),
   ],
